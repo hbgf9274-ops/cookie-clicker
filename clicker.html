@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GHS Cookie Clicker </title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:#f2e3c6;display:flex;overflow-x:hidden;}
+#game{flex:3;text-align:center;padding:20px;position:relative;}
+#sidebar{flex:1;background:#e6d4b6;padding:20px;overflow-y:auto;height:100vh;}
+#farmName{font-size:28px;font-weight:bold;margin-bottom:10px;cursor:pointer;}
+#farmName[contenteditable="true"]{border-bottom:2px dashed #555;outline:none;}
+#cookie{font-size:200px;cursor:pointer;transition:transform 0.1s;user-select:none;position:relative;z-index:10;}
+#cookie:active{transform:scale(0.95);}
+#score,#cps,#stats{font-size:18px;margin-top:10px;}
+h2{margin-top:20px;}
+.building,.upgrade,.prestigeButton,.devButton{margin:10px 0;padding:10px;border-radius:8px;background:#fff;cursor:pointer;transition:background 0.2s;}
+.building:hover,.upgrade:hover,.prestigeButton:hover,.devButton:hover{background:#ddd;}
+.disabled{background:#aaa !important;cursor:not-allowed;}
+.building h3,.upgrade h3{margin:0;font-size:18px;}
+.building p,.upgrade p{margin:5px 0;font-size:14px;}
+#goldenCookie,.seasonalCookie{position:absolute;font-size:60px;cursor:pointer;display:none;user-select:none;animation:pulse 1s infinite alternate;z-index:20;}
+@keyframes pulse{from{transform:scale(1);}to{transform:scale(1.2);}}
+#devMenu{display:none;margin-top:20px;padding:10px;background:#fff4a3;border-radius:8px;}
+.achievement{background:#ffd;padding:5px;margin:5px 0;border-radius:5px;}
+.floatingNumber{position:absolute;color:#fff;font-weight:bold;pointer-events:none;transition:all 1s ease-out;z-index:30;}
+.particle{position:absolute;font-size:20px;pointer-events:none;opacity:0.8;transition: all 1s linear;z-index:5;}
+.buildingParticle{position:absolute;font-size:16px;pointer-events:none;opacity:0.6;transition:all 2s linear;z-index:5;}
+#statsPanel{margin-top:20px;padding:10px;background:#fff;border-radius:8px;}
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="farmName" contenteditable="true">My Cookie Farm</div>
+  <div id="cookie">🍪</div>
+  <div id="score">Cookies: 0</div>
+  <div id="cps">per second: 0</div>
+  <div id="stats">Total baked: 0 | per click: 1</div>
+  <div id="goldenCookie">✨🍪</div>
+</div>
+<div id="sidebar">
+  <h2>Buildings</h2>
+  <div id="shop"></div>
+  <h2>Upgrades</h2>
+  <div id="upgrades"></div>
+  <h2>Achievements</h2>
+  <div id="achievements"></div>
+  <h2>Stats</h2>
+  <div id="statsPanel"></div>
+  <h2>Prestige</h2>
+  <div id="prestigeInfo">Prestige: 0 | Heavenly Chips: 0 | Next Ascend +0</div>
+  <div class="prestigeButton" onclick="ascend()">Ascend (Reset for Prestige)</div>
+  <div id="devMenu">
+    <h2>Dev Menu</h2>
+    <div class="devButton" onclick="devAddCookies()">+1000 Cookies</div>
+    <div class="devButton" onclick="devUnlockUpgrades()">Unlock All Upgrades</div>
+    <div class="devButton" onclick="devToggleFast()">Toggle Super Speed</div>
+  </div>
+</div>
+<script>
+// === VARIABLES ===
+let cookies=0,totalBaked=0,totalCps=0,cookiesPerClick=1;
+let fastMode=false,prestige=0,heavenlyChips=0;
+let purchasedUpgrades=[],unlockedAchievements=[],seasonalCollected=0;
+const scoreEl=document.getElementById("score"),cpsEl=document.getElementById("cps"),statsEl=document.getElementById("stats");
+const shopEl=document.getElementById("shop"),upgradesEl=document.getElementById("upgrades"),achievementsEl=document.getElementById("achievements");
+const statsPanelEl=document.getElementById("statsPanel"),farmNameEl=document.getElementById("farmName");
+const goldenCookieEl=document.getElementById("goldenCookie"),devMenuEl=document.getElementById("devMenu");
+const prestigeInfoEl=document.getElementById("prestigeInfo"),cookieEl=document.getElementById("cookie");
+
+// === BUILDINGS ===
+const buildings=[
+  {name:"Cursor",baseCost:15,cps:0.1,count:0},
+  {name:"Grandma",baseCost:100,cps:1,count:0},
+  {name:"Farm",baseCost:1100,cps:8,count:0},
+  {name:"Mine",baseCost:12000,cps:47,count:0},
+  {name:"Factory",baseCost:130000,cps:260,count:0},
+  {name:"Bank",baseCost:1400000,cps:1400,count:0},
+  {name:"Temple",baseCost:20000000,cps:7800,count:0},
+  {name:"Wizard Tower",baseCost:330000000,cps:44000,count:0},
+  {name:"Shipment",baseCost:5100000000,cps:260000,count:0},
+  {name:"Alchemy Lab",baseCost:75000000000,cps:1600000,count:0},
+  {name:"Portal",baseCost:1000000000000,cps:10000000,count:0}
+];
+// === UPGRADES ===
+const upgrades=[
+  {name:"Bigger Cursors",cost:100,apply:()=>{buildings[0].cps*=2;} },
+  {name:"Reinforced Grandmas",cost:500,apply:()=>{buildings[1].cps*=2;} },
+  {name:"Farms Efficient",cost:5000,apply:()=>{buildings[2].cps*=2;} },
+  {name:"Click Power +1",cost:200,apply:()=>{cookiesPerClick+=1;} },
+  {name:"Click Power +5",cost:10000,apply:()=>{cookiesPerClick+=5;} }
+];
+// === ACHIEVEMENTS ===
+const achievements=[
+  {name:"First Cookie!",condition:()=>totalBaked>=1,unlocked:false},
+  {name:"Hundred Cookies!",condition:()=>totalBaked>=100,unlocked:false},
+  {name:"Thousand Cookies!",condition:()=>totalBaked>=1000,unlocked:false},
+  {name:"Million Cookies!",condition:()=>totalBaked>=1e6,unlocked:false},
+  {name:"Seasonal Fan",condition:()=>seasonalCollected>=5,unlocked:false}
+];
+
+// === HELPERS ===
+function getBuildingCost(b){return Math.floor(b.baseCost*Math.pow(1.15,b.count));}
+function recalcCps(){totalCps=buildings.reduce((sum,b)=>sum+b.cps*b.count,0);}
+function showFloatingNumber(value,x,y){
+  const span=document.createElement("span"); span.textContent=`+${Math.floor(value)}`;
+  span.className="floatingNumber"; span.style.left=x+"px"; span.style.top=y+"px";
+  document.body.appendChild(span);
+  setTimeout(()=>{span.style.top=(y-50)+"px";span.style.opacity=0;},50);
+  setTimeout(()=>document.body.removeChild(span),1050);
+}
+function spawnParticle(){
+  const p=document.createElement("div"); p.className="particle"; p.textContent="🍪";
+  const rect=cookieEl.getBoundingClientRect();
+  const offsetX=rect.left+Math.random()*rect.width,offsetY=rect.top+Math.random()*rect.height;
+  p.style.left=offsetX+"px"; p.style.top=offsetY+"px";
+  document.body.appendChild(p);
+  setTimeout(()=>{p.style.top=(offsetY-50)+"px";p.style.opacity=0;},50);
+  setTimeout(()=>document.body.removeChild(p),1000);
+}
+function spawnBuildingParticle(building){
+  const p=document.createElement("div"); p.className="buildingParticle"; p.textContent="🍪";
+  const rect=shopEl.children[building].getBoundingClientRect();
+  p.style.left=(rect.left+rect.width/2)+"px"; p.style.top=(rect.top+rect.height/2)+"px";
+  document.body.appendChild(p);
+  setTimeout(()=>{p.style.top=(parseInt(p.style.top)-30)+"px";p.style.opacity=0;},50);
+  setTimeout(()=>document.body.removeChild(p),2000);
+}
+function updateDisplay(){
+  scoreEl.textContent=`Cookies: ${Math.floor(cookies)}`;
+  cpsEl.textContent=`per second: ${(totalCps*(1+heavenlyChips*0.01)).toFixed(1)}`;
+  statsEl.textContent=`Total baked: ${Math.floor(totalBaked)} | per click: ${cookiesPerClick}`;
+  shopEl.querySelectorAll(".building").forEach((btn,i)=>{
+    const cost=getBuildingCost(buildings[i]);
+    btn.classList.toggle("disabled",cookies<cost);
+    btn.querySelector("p").textContent=`Cost: ${cost} | Owned: ${buildings[i].count}`;
+  });
+  upgradesEl.querySelectorAll(".upgrade").forEach((btn,i)=>{
+    const up=upgrades[i];
+    btn.classList.toggle("disabled",cookies<up.cost||purchasedUpgrades.includes(up.name));
+    btn.querySelector("p").textContent=`Cost: ${up.cost}`;
+  });
+  const potentialPrestige=Math.floor(Math.sqrt(totalBaked/1e6));
+  prestigeInfoEl.textContent=`Prestige: ${prestige} | Heavenly Chips: ${heavenlyChips} | Next Ascend +${potentialPrestige}`;
+  unlockedAchievements.forEach(a=>{ const el=document.getElementById(`ach-${a.name}`); if(el) el.style.background="#aff"; });
+  if(farmNameEl.textContent.trim()==="67cookietime") devMenuEl.style.display="block"; else devMenuEl.style.display="none";
+}
+function checkAchievements(){
+  achievements.forEach(a=>{
+    if(!a.unlocked&&a.condition()){
+      a.unlocked=true; unlockedAchievements.push(a);
+      const div=document.createElement("div"); div.className="achievement";
+      div.textContent=`Achievement Unlocked: ${a.name}`; div.id=`ach-${a.name}`;
+      achievementsEl.appendChild(div);
+    }
+  });
+}
+
+// === COOKIE CLICK ===
+cookieEl.addEventListener("click",(e)=>{
+  cookies+=cookiesPerClick; totalBaked+=cookiesPerClick;
+  showFloatingNumber(cookiesPerClick,e.clientX,e.clientY); spawnParticle();
+  updateDisplay(); checkAchievements();
+});
+
+// === SHOP & UPGRADES CREATION ===
+buildings.forEach((b,i)=>{
+  const div=document.createElement("div"); div.className="building";
+  div.innerHTML=`<h3>${b.name}</h3><p></p>`;
+  div.addEventListener("click",()=>{
+    const cost=getBuildingCost(buildings[i]);
+    if(cookies>=cost){ cookies-=cost; buildings[i].count++; recalcCps(); updateDisplay(); saveGame(); spawnBuildingParticle(i); }
+  });
+  shopEl.appendChild(div);
+});
+upgrades.forEach((u,i)=>{
+  const div=document.createElement("div"); div.className="upgrade";
+  div.innerHTML=`<h3>${u.name}</h3><p></p>`;
+  div.addEventListener("click",()=>{
+    if(cookies>=u.cost&&!purchasedUpgrades.includes(u.name)){
+      cookies-=u.cost; u.apply(); purchasedUpgrades.push(u.name); recalcCps(); updateDisplay(); saveGame();
+    }
+  });
+  upgradesEl.appendChild(div);
+});
+
+// === PASSIVE INCOME ===
+setInterval(()=>{
+  const gain=(fastMode?totalCps*10:totalCps)/10*(1+heavenlyChips*0.01);
+  cookies+=gain; totalBaked+=gain; updateDisplay(); checkAchievements();
+  spawnParticle();
+},100);
+
+// === GOLDEN COOKIE ===
+const goldenCookieEffects=[
+  ()=>{ cookies+=Math.floor(100+Math.random()*500); totalBaked+=Math.floor(100+Math.random()*500); },
+  ()=>{ totalCps*=2; setTimeout(()=>recalcCps(),30000); },
+  ()=>{ cookies+=Math.floor(cookies*0.1); totalBaked+=Math.floor(cookies*0.1); }
+];
+function spawnGoldenCookie(){
+  const x=Math.random()*(window.innerWidth-100);
+  const y=Math.random()*(window.innerHeight-200);
+  goldenCookieEl.style.left=x+"px"; goldenCookieEl.style.top=y+"px"; goldenCookieEl.style.display="block";
+  setTimeout(()=>{ goldenCookieEl.style.display="none"; },10000);
+}
+setInterval(()=>{ if(Math.random()<0.05 && goldenCookieEl.style.display==="none") spawnGoldenCookie(); },10000);
+goldenCookieEl.addEventListener("click",()=>{
+  goldenCookieEl.style.display="none";
+  const effect=goldenCookieEffects[Math.floor(Math.random()*goldenCookieEffects.length)];
+  effect(); updateDisplay();
+});
+
+// === SEASONAL COOKIES ===
+const seasonalEmojis=["🎄","🐣","🕸️"];
+function spawnSeasonalCookie(){
+  const cookie=document.createElement("div"); cookie.textContent=seasonalEmojis[Math.floor(Math.random()*seasonalEmojis.length)];
+  cookie.className="seasonalCookie"; cookie.style.fontSize="50px";
+  cookie.style.left=Math.random()*(window.innerWidth-50)+"px";
+  cookie.style.top=Math.random()*(window.innerHeight-100)+"px";
+  document.body.appendChild(cookie); cookie.style.display="block";
+  cookie.addEventListener("click",()=>{
+    const bonus=Math.floor(500+Math.random()*1000);
+    cookies+=bonus; totalBaked+=bonus; seasonalCollected++;
+    showFloatingNumber(bonus,parseInt(cookie.style.left),parseInt(cookie.style.top));
+    document.body.removeChild(cookie); updateDisplay(); checkAchievements();
+  });
+  setTimeout(()=>{ if(cookie.parentElement) cookie.parentElement.removeChild(cookie); },15000);
+}
+setInterval(()=>{ if(Math.random()<0.03) spawnSeasonalCookie(); },10000);
+
+// === ASCEND / PRESTIGE ===
+function ascend(){
+  const gained=Math.floor(Math.sqrt(totalBaked/1e6));
+  if(gained>0){
+    prestige+=gained; heavenlyChips+=gained;
+    cookies=0; totalBaked=0;
+    buildings.forEach(b=>{ b.count=0; b.cps=(b.baseCost===15?0.1:b.baseCost===100?1:b.cps); });
+    purchasedUpgrades=[];
+    recalcCps(); updateDisplay(); saveGame();
+    alert(`You ascended! Gained ${gained} heavenly chips.`);
+  } else alert("Not enough cookies baked to ascend!");
+}
+
+// === SAVE / LOAD ===
+function saveGame(){
+  const save={ cookies,totalBaked,buildings,upgrades:purchasedUpgrades,farmName:farmNameEl.textContent,prestige,heavenlyChips,seasonalCollected };
+  localStorage.setItem("cookieSave",JSON.stringify(save));
+}
+function loadGame(){
+  const save=JSON.parse(localStorage.getItem("cookieSave"));
+  if(save){
+    cookies=save.cookies||0; totalBaked=save.totalBaked||0; seasonalCollected=save.seasonalCollected||0;
+    save.buildings?.forEach((b,i)=>{ buildings[i].count=b.count; buildings[i].cps=b.cps; });
+    purchasedUpgrades=save.upgrades||[];
+    farmNameEl.textContent=save.farmName||"My Cookie Farm";
+    prestige=save.prestige||0; heavenlyChips=save.heavenlyChips||0;
+    recalcCps();
+  }
+}
+setInterval(saveGame,10000);
+farmNameEl.addEventListener("blur",saveGame);
+
+// === DEV FUNCTIONS ===
+function devAddCookies(){ cookies+=1000; totalBaked+=1000; updateDisplay(); }
+function devUnlockUpgrades(){ upgrades.forEach(u=>{ if(!purchasedUpgrades.includes(u.name)){ u.apply(); purchasedUpgrades.push(u.name); } }); recalcCps(); updateDisplay(); }
+function devToggleFast(){ fastMode=!fastMode; }
+window.devAddCookies=devAddCookies; window.devUnlockUpgrades=devUnlockUpgrades;
+window.devToggleFast=devToggleFast; window.ascend=ascend;
+
+// === INIT ===
+loadGame(); updateDisplay(); checkAchievements();
+</script>
+</body>
+</html>
